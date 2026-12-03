@@ -1268,7 +1268,8 @@
     var featured = document.querySelector('[data-store="home-products-featured"]');
     var news = document.querySelector('[data-store="home-newsletter"]');
     var anchor = featured || home;
-    try { anchor = insertAfter(anchor, kidsSection()); } catch (e) {}
+    /* 03/12: Promise Kids va antes de "Tu próximo outfit" */
+    try { if (featured) featured.parentNode.insertBefore(kidsSection(), featured); else anchor = insertAfter(anchor, kidsSection()); } catch (e) {}
     var a = insertAfter(anchor, tagsSection());
     var b = insertAfter(a, faqSection());
     var gs = b; try { gs = insertAfter(b, giftSection()); } catch (e) {}
