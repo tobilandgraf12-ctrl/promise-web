@@ -1084,10 +1084,19 @@
       var k = el('<div class="pm-kick pm-np-k">Recién colgado</div>'); h.parentNode.insertBefore(k, h);
     }
     s.querySelectorAll('a[href*="/productos"]').forEach(function (a) { if (!a.closest('.js-item-product')) a.href = '/productos/?sort_by=created-descending'; });
-    function go() { fetch('/productos/?sort_by=created-descending&results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+    /* 03/12: lo de Promise Kids no va en "Nuestras prendas" (ya tiene su sección) */
+    function txt(u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { return r.text(); }); }
+    function go() { Promise.all([
+      txt('/productos/?sort_by=created-descending&results_only=true'),
+      txt(KIDS + '?sort_by=created-descending&results_only=true').catch(function () { return ''; })
+    ]).then(function (res) {
+      var t = res[0], kid = {};
+      new DOMParser().parseFromString(res[1], 'text/html').querySelectorAll('.js-item-product').forEach(function (i) {
+        kid[i.getAttribute('data-product-id')] = 1;
+      });
       var d = new DOMParser().parseFromString(t, 'text/html');
       var items = Array.prototype.slice.call(d.querySelectorAll('.js-item-product')).filter(function (i) {
-        return !/sin stock/i.test(i.textContent);
+        return !/sin stock/i.test(i.textContent) && !kid[i.getAttribute('data-product-id')];
       }).slice(0, 8);
       if (items.length < 4) return;
       var box = s.querySelector('.swiper-wrapper') && s.querySelector('.swiper-wrapper').parentElement;
