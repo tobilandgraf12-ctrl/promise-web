@@ -253,7 +253,7 @@
       ['¿Cuánto tarda en llegar?', 'Por Correo Argentino, aproximadamente 3 días hábiles desde que despachamos. En CABA y GBA también hay envío en moto en el día: comprando de lunes a viernes antes de las 18 h, te llega ese mismo día.'],
       ['¿Hacen envíos gratis?', 'Sí, en compras desde $150.000 el envío por Correo Argentino Clásico es gratis, a domicilio o a sucursal, a todo el país. No incluye Correo Expreso ni envíos en el día. Retirar en el local siempre es gratis.'],
       ['¿Puedo retirar en el local?', 'Sí, sin costo y sin aviso previo, en Alvear 2445, Villa Ballester.'],
-      ['¿Cómo aprovecho el 20% OFF?', 'Comprando por la web y pagando por transferencia, o en efectivo al retirar en el local. Abajo de cada producto ves el precio con el descuento. En el carrito tocá «Pagar en efectivo o transferencia» y te pasamos el pedido por WhatsApp. Con tarjeta o Mercado Pago se paga el precio de lista, en hasta 3 cuotas sin interés.']
+      ['¿Cómo aprovecho el 20% OFF?', 'Comprando por la web y pagando por transferencia, o en efectivo al retirar en el local. Abajo de cada producto ves el precio con el descuento. En el paso de pago elegí «Transferencia o efectivo (20% OFF)»: el descuento se aplica solo y te llegan por mail el alias y los pasos. Con tarjeta o Mercado Pago se paga el precio de lista, en hasta 3 cuotas sin interés.']
     ];
     var html = '<section id="preguntas" class="pm-sec pm-faqs" aria-labelledby="pm-faq-t"><div class="pm-wrap pm-faq-grid">' +
       '<div><div class="pm-kick pm-rv">Preguntas frecuentes</div><h2 class="pm-h pm-rv" id="pm-faq-t">Lo que siempre <em>nos preguntan</em></h2>' +
@@ -945,35 +945,19 @@
   }
 
   // "Recién llegado" -> "Lo más vendido": trae los más vendidos con stock y los pone en el mismo carrusel
-  /* Carrito: pagar por transferencia via WhatsApp (20% OFF) */
+  /* Carrito: 20% OFF en efectivo o transferencia. Desde el 10/12 se paga en el checkout de la web
+     (medio "Transferencia o efectivo (20% OFF)"), ya no por WhatsApp. */
   function transferBtn() {
     var sub = document.getElementById('ajax-cart-submit-div');
     if (!sub || document.getElementById('pm-transfer')) return;
     var box = document.createElement('div'); box.id = 'pm-transfer';
     box.innerHTML = '<a href="#" class="pm-tr-btn">Pagar en efectivo o transferencia · <b>20% OFF</b></a>' +
-      '<p class="pm-tr-note">Te pasamos el pedido por WhatsApp y te respondemos con el total y el alias.</p>';
+      '<p class="pm-tr-note">En el paso de pago elegí «Transferencia o efectivo (20% OFF)». El descuento se aplica solo y te llegan los datos para transferir por mail.</p>';
     sub.parentNode.insertBefore(box, sub.nextSibling);
     box.querySelector('a').addEventListener('click', function (ev) {
       ev.preventDefault();
-      var num = function (t) { return parseFloat(String(t || '').replace(/[^0-9,]/g, '').replace(',', '.')) || 0; };
-      var fmt = function (n) { return '$' + Math.round(n).toLocaleString('es-AR'); };
-      var lines = [], total = 0, giftTot = 0, discTot = 0;
-      document.querySelectorAll('.js-cart-item').forEach(function (el) {
-        var a = el.querySelector('[data-component="name.short-name"]');
-        if (!a) return;
-        var v = a.querySelector('small'); var name = a.childNodes[0].textContent.trim();
-        var q = (el.querySelector('.js-cart-quantity-input') || {}).value || '1';
-        var p = num((el.querySelector('.js-cart-item-subtotal') || {}).textContent);
-        var gift = /gift card/i.test(name);
-        var qn = parseInt(q, 10) || 1;
-        total += p; if (gift) { giftTot += p; discTot += p; } else discTot += Math.round(p / qn * 0.8 / 1000) * 1000 * qn;
-        lines.push('• ' + name + (v ? ' ' + v.textContent.trim() : '') + ' x' + q + ' — ' + fmt(p) + (gift ? ' (sin descuento)' : ''));
-      });
-      if (!lines.length) return;
-      var msg = 'Hola Promise! Quiero pagar en efectivo o por transferencia con el 20% OFF:\n' + lines.join('\n') +
-        '\n\nTotal: ' + fmt(total) + '\nCon 20% OFF: ' + fmt(discTot) + (giftTot ? ' (las gift cards no tienen descuento)' : '') +
-        '\n\nPago por transferencia (me pasan el alias) / en efectivo al retirar. Envío o retiro a coordinar.';
-      window.open(WA + '?text=' + encodeURIComponent(msg), '_blank');
+      var go = sub.querySelector('input[type=submit], button[type=submit], .js-ajax-cart-submit, input, button');
+      if (go) go.click(); else location.href = '/checkout/v3/start';
     });
   }
 
@@ -987,7 +971,7 @@
       if (/gift ?card/i.test(nm)) return;
       var v = tpNum(p.textContent); if (!v) return;
       var t = it.querySelector('.pm-tp');
-      var txt = '<b>' + tpFmt(Math.round(v * 0.8 / 1000) * 1000) + '</b> en efectivo o transferencia';
+      var txt = '<b>' + tpFmt(Math.round(v * 0.8)) + '</b> en efectivo o transferencia';
       if (t) { if (t.getAttribute('data-v') !== String(v)) { t.innerHTML = txt; t.setAttribute('data-v', v); } return; }
       t = document.createElement('span'); t.className = 'pm-tp'; t.innerHTML = txt; t.setAttribute('data-v', v);
       var inst = it.querySelector('.item-installments'); var host = inst || p;
@@ -997,7 +981,7 @@
     if (dp && !/gift ?card/i.test(document.title)) {
       var v = tpNum(dp.textContent), d = document.querySelector('.pm-tp-d');
       if (v) {
-        var html = '<b>' + tpFmt(Math.round(v * 0.8 / 1000) * 1000) + '</b> pagando en efectivo o transferencia (20% OFF)';
+        var html = '<b>' + tpFmt(Math.round(v * 0.8)) + '</b> pagando en efectivo o transferencia (20% OFF)';
         if (!d) { d = document.createElement('div'); d.className = 'pm-tp pm-tp-d'; var box = dp.closest('.js-price-container') || dp.parentNode; box.parentNode.insertBefore(d, box.nextSibling); }
         if (d.getAttribute('data-v') !== String(v)) { d.innerHTML = html; d.setAttribute('data-v', v); }
       }
