@@ -1110,7 +1110,7 @@
     }
     function go() {
       txt(FIESTAS + '?results_only=true').then(function (t) {
-        var items = parse(t).filter(enStock).slice(0, 8);
+        var items = parse(t).filter(enStock).slice(0, 12);
         if (items.length < 4) return ultimos();
         pintar(items);
       }).catch(function () { return ultimos(); }).catch(function () {});
