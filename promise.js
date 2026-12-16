@@ -282,7 +282,7 @@
       '<h2 class="pm-h pm-rv" id="pm-kids-t">Lo mismo que usás vos, <em>en su talle</em></h2>' +
       '<div class="pm-kids-box"></div>' +
       '<p class="pm-rv pm-kids-cta"><a class="pm-btn" href="' + KIDS + '">Ver todo Kids</a></p></div></section>');
-    function go() { fetch(KIDS + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+    function go() { getTxt(KIDS + '?results_only=true').then(function (t) {
       var d = new DOMParser().parseFromString(t, 'text/html');
       var items = Array.prototype.slice.call(d.querySelectorAll('.js-item-product')).filter(function (i) { return !/sin stock/i.test(i.textContent); }).slice(0, 8);
       if (items.length < 2) { s.style.display = 'none'; return; }
@@ -1067,6 +1067,41 @@
 
   /* 16/12: el lugar de "Nuestras prendas / Recién colgado" muestra la selección "Para estas fiestas"
      (categoría Fiestas). Si la categoría tiene menos de 4 prendas con stock, vuelve a lo último que entró. */
+  /* 16/12 rendimiento: cada listado se pide una sola vez aunque lo usen varias secciones */
+  var PMC = {};
+  function getTxt(u) {
+    if (!PMC[u]) PMC[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); });
+    return PMC[u];
+  }
+
+  /* 16/12 rendimiento: las animaciones y videos que no están en pantalla se pausan (se ven igual, pero no gastan) */
+  function pausaFueraDePantalla() {
+    if (!('IntersectionObserver' in window) || document.getElementById('pm-off-css')) return;
+    var st = document.createElement('style'); st.id = 'pm-off-css';
+    st.textContent = '.pm-off,.pm-off *,.pm-off *::before,.pm-off *::after{animation-play-state:paused!important}';
+    document.head.appendChild(st);
+    var io = new IntersectionObserver(function (en) {
+      en.forEach(function (e) {
+        var b = e.target;
+        if (e.isIntersecting) {
+          b.classList.remove('pm-off');
+          b.querySelectorAll('video[data-pm-paused]').forEach(function (v) { v.removeAttribute('data-pm-paused'); var p = v.play(); if (p && p.catch) p.catch(function () {}); });
+        } else {
+          b.classList.add('pm-off');
+          b.querySelectorAll('video').forEach(function (v) { if (!v.paused) { v.setAttribute('data-pm-paused', '1'); v.pause(); } });
+        }
+      });
+    }, { rootMargin: '150px 0px' });
+    var seen = [];
+    document.querySelectorAll('.pm-hero, .pm-sec, .pm-wb, .pm-mq, section, [data-store^="home-"]').forEach(function (b) {
+      if (b.closest('header, .js-head-main, [data-store="head"]')) return;
+      for (var i = 0; i < seen.length; i++) if (seen[i].contains(b)) return;
+      seen.push(b); io.observe(b);
+    });
+  }
+
+  function pausaFueraDePantalla2() { var c = document.getElementById('pm-off-css'); if (c) c.remove(); pausaFueraDePantalla(); }
+
   var FIESTAS = '/fiestas-zqkgk/';
   function masVendido() {
     var s = document.querySelector('[data-store="home-products-new"]');
@@ -1087,7 +1122,7 @@
       s.setAttribute('data-pm-link', link); s.setAttribute('data-pm-btn', btn);
     }
     titulo('Para estas <em>fiestas</em>', 'Selección de fin de año', FIESTAS, 'Ver toda la selección');
-    function txt(u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }); }
+    function txt(u) { return getTxt(u); }
     function parse(t) { return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')); }
     function enStock(i) { return !/sin stock/i.test(i.textContent); }
     function pintar(items) {
@@ -1106,7 +1141,7 @@
       titulo('Nuestras <em>prendas</em>', 'Recién colgado', '/productos/?sort_by=created-descending', 'Ver todas las prendas');
       return Promise.all([
         txt('/productos/?sort_by=created-descending&results_only=true'),
-        txt(KIDS + '?sort_by=created-descending&results_only=true').catch(function () { return ''; })
+        txt(KIDS + '?results_only=true').catch(function () { return ''; })
       ]).then(function (res) {
         var kid = {};
         parse(res[1]).forEach(function (i) { kid[i.getAttribute('data-product-id')] = 1; });
@@ -1136,7 +1171,7 @@
   function valleyBlock() {
     var ref = document.querySelector('[data-store="home-products-new"]');
     if (!ref || document.querySelector('.pm-valley')) return;
-    fetch(BRILLOS + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+    getTxt(BRILLOS + '?results_only=true').then(function (t) {
       var items = Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product'))
         .filter(function (i) { return !/sin stock/i.test(i.textContent); }).slice(0, 12);
       if (items.length < 2 || document.querySelector('.pm-valley')) return;
@@ -1152,22 +1187,31 @@
     }).catch(function () {});
   }
 
-  /* 16/12: "Tu próximo outfit" (destacados del admin) sin repetir lo que ya está arriba (Fiestas y Remeras con brillos) */
+  /* 16/12: "Tu próximo outfit": primero los destacados del admin, sin repetir lo de arriba (Fiestas y Remeras con brillos),
+     y se completa hasta 12 con los más vendidos con stock (sin Kids ni abrigos) */
   function outfitSinRepetir() {
     var s = document.querySelector('[data-store="home-products-featured"]');
     if (!s || s.getAttribute('data-pm-dedupe')) return;
     s.setAttribute('data-pm-dedupe', '1');
     var arriba = {};
-    Promise.all([FIESTAS, BRILLOS].map(function (u) {
-      return fetch(u + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
-        new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product').forEach(function (i) { arriba[i.getAttribute('data-product-id')] = 1; });
-      }).catch(function () {});
+    function ids(t) { return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')); }
+    Promise.all([FIESTAS, BRILLOS, KIDS].map(function (u) {
+      return getTxt(u + '?results_only=true').then(function (t) { ids(t).forEach(function (i) { arriba[i.getAttribute('data-product-id')] = 1; }); }).catch(function () {});
     })).then(function () {
       var its = Array.prototype.slice.call(s.querySelectorAll('.js-item-product'));
-      var quedan = its.filter(function (i) { return !arriba[i.getAttribute('data-product-id')]; });
-      if (quedan.length < 4) return;
-      its.forEach(function (i) { if (arriba[i.getAttribute('data-product-id')]) i.parentNode.removeChild(i); });
-    });
+      if (!its.length) return;
+      var box = its[0].parentNode, ya = {};
+      its.forEach(function (i) { var id = i.getAttribute('data-product-id'); if (arriba[id]) i.parentNode.removeChild(i); else ya[id] = 1; });
+      var faltan = 12 - Object.keys(ya).length;
+      if (faltan <= 0) return;
+      return getTxt('/productos/?sort_by=best-selling&results_only=true').then(function (t) {
+        ids(t).filter(function (i) {
+          var id = i.getAttribute('data-product-id');
+          return !arriba[id] && !ya[id] && !/sin stock/i.test(i.textContent) && !/chaqueta|campera|buzo|sweater|abrigo|polar/i.test((i.querySelector('.js-item-name, .item-name') || {}).textContent || '');
+        }).slice(0, faltan).forEach(function (i) { box.appendChild(document.importNode(i, true)); });
+        if (window.lazySizes && lazySizes.loader) box.querySelectorAll('.lazyload').forEach(function (img) { lazySizes.loader.unveil(img); });
+      });
+    }).catch(function () {});
   }
 
   /* ícono de la pestaña y título del inicio */
@@ -1314,6 +1358,7 @@
     try { valleyBlock(); } catch (e) {}
     try { featuredTitle(); } catch (e) {}
     try { outfitSinRepetir(); } catch (e) {}
+    try { pausaFueraDePantalla(); setTimeout(function () { try { pausaFueraDePantalla2(); } catch (e) {} }, 3000); } catch (e) {}
     try { verMas(); } catch (e) {}
     try { newsletterText(); } catch (e) {}
     try { pauseOffscreen(); } catch (e) {}
