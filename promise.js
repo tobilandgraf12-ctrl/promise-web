@@ -1054,35 +1054,37 @@
       var s = document.querySelector(x[0]);
       if (!s || s.querySelector('.pm-vermas')) return;
       var box = s.querySelector('.container') || s;
-      box.appendChild(el('<p class="pm-vermas"><a class="pm-btn" href="' + x[1] + '">' + x[2] + ' →</a></p>'));
+      var link = s.getAttribute('data-pm-link') || x[1], btn = s.getAttribute('data-pm-btn') || x[2];
+      box.appendChild(el('<p class="pm-vermas"><a class="pm-btn" href="' + link + '">' + btn + ' →</a></p>'));
     });
   }
 
+  /* 16/12: el lugar de "Nuestras prendas / Recién colgado" muestra la selección "Para estas fiestas"
+     (categoría Fiestas). Si la categoría tiene menos de 4 prendas con stock, vuelve a lo último que entró. */
+  var FIESTAS = '/fiestas-zqkgk/';
   function masVendido() {
     var s = document.querySelector('[data-store="home-products-new"]');
     if (!s || s.getAttribute('data-pm-mv')) return;
     s.setAttribute('data-pm-mv', '1');
-    var h = s.querySelector('.js-products-new-title, h2');
-    if (h) {
-      h.innerHTML = 'Nuestras <em>prendas</em>'; h.classList.add('pm-np-t');
-      var k = el('<div class="pm-kick pm-np-k">Recién colgado</div>'); h.parentNode.insertBefore(k, h);
-    }
-    s.querySelectorAll('a[href*="/productos"]').forEach(function (a) { if (!a.closest('.js-item-product')) a.href = '/productos/?sort_by=created-descending'; });
-    /* 03/12: lo de Promise Kids no va en "Nuestras prendas" (ya tiene su sección) */
-    function txt(u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { return r.text(); }); }
-    function go() { Promise.all([
-      txt('/productos/?sort_by=created-descending&results_only=true'),
-      txt(KIDS + '?sort_by=created-descending&results_only=true').catch(function () { return ''; })
-    ]).then(function (res) {
-      var t = res[0], kid = {};
-      new DOMParser().parseFromString(res[1], 'text/html').querySelectorAll('.js-item-product').forEach(function (i) {
-        kid[i.getAttribute('data-product-id')] = 1;
+    var h = s.querySelector('.js-products-new-title, h2'), k = null;
+    function titulo(html, kick, link, btn) {
+      if (h) {
+        h.innerHTML = html; h.classList.add('pm-np-t');
+        if (!k) { k = el('<div class="pm-kick pm-np-k"></div>'); h.parentNode.insertBefore(k, h); }
+        k.textContent = kick;
+      }
+      s.querySelectorAll('a[href*="/productos"], a[href*="' + FIESTAS + '"]').forEach(function (a) {
+        if (!a.closest('.js-item-product') && !a.closest('.pm-vermas')) a.href = link;
       });
-      var d = new DOMParser().parseFromString(t, 'text/html');
-      var items = Array.prototype.slice.call(d.querySelectorAll('.js-item-product')).filter(function (i) {
-        return !/sin stock/i.test(i.textContent) && !kid[i.getAttribute('data-product-id')];
-      }).slice(0, 8);
-      if (items.length < 4) return;
+      var vm = s.querySelector('.pm-vermas a');
+      if (vm) { vm.href = link; vm.textContent = btn + ' →'; }
+      s.setAttribute('data-pm-link', link); s.setAttribute('data-pm-btn', btn);
+    }
+    titulo('Para estas <em>fiestas</em>', 'Selección de fin de año', FIESTAS, 'Ver toda la selección');
+    function txt(u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }); }
+    function parse(t) { return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')); }
+    function enStock(i) { return !/sin stock/i.test(i.textContent); }
+    function pintar(items) {
       var box = s.querySelector('.swiper-wrapper') && s.querySelector('.swiper-wrapper').parentElement;
       if (!box) return;
       var row = document.createElement('div');
@@ -1092,7 +1094,27 @@
       box.style.display = 'none';
       s.querySelectorAll('.swiper-button-prev,.swiper-button-next,.item-slider-pagination-container').forEach(function (n) { n.style.display = 'none'; });
       if (window.lazySizes && lazySizes.loader) row.querySelectorAll('.lazyload').forEach(function (img) { lazySizes.loader.unveil(img); });
-    }).catch(function () {}); }
+    }
+    /* respaldo: lo último que entró, sin Promise Kids (03/12) */
+    function ultimos() {
+      titulo('Nuestras <em>prendas</em>', 'Recién colgado', '/productos/?sort_by=created-descending', 'Ver todas las prendas');
+      return Promise.all([
+        txt('/productos/?sort_by=created-descending&results_only=true'),
+        txt(KIDS + '?sort_by=created-descending&results_only=true').catch(function () { return ''; })
+      ]).then(function (res) {
+        var kid = {};
+        parse(res[1]).forEach(function (i) { kid[i.getAttribute('data-product-id')] = 1; });
+        var items = parse(res[0]).filter(function (i) { return enStock(i) && !kid[i.getAttribute('data-product-id')]; }).slice(0, 8);
+        if (items.length >= 4) pintar(items);
+      });
+    }
+    function go() {
+      txt(FIESTAS + '?results_only=true').then(function (t) {
+        var items = parse(t).filter(enStock).slice(0, 8);
+        if (items.length < 4) return ultimos();
+        pintar(items);
+      }).catch(function () { return ultimos(); }).catch(function () {});
+    }
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); go(); } }, { rootMargin: '250px 0px' });
       io.observe(s);
