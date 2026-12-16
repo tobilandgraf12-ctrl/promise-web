@@ -1013,11 +1013,17 @@
     if (!s || s.getAttribute('data-pm-season')) return;
     s.setAttribute('data-pm-season', '1');
     function go() {
-      Promise.all(SEASON.map(function (u) {
+      /* 16/12: no repetir lo que ya está arriba (Para estas fiestas y Remeras con brillos) */
+      var arriba = {};
+      Promise.all([FIESTAS, BRILLOS].map(function (u) {
+        return fetch(u + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+          new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product').forEach(function (i) { arriba[i.getAttribute('data-product-id')] = 1; });
+        }).catch(function () {});
+      })).then(function () { return Promise.all(SEASON.map(function (u) {
         return fetch(u + '?sort_by=best-selling&results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
-          return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')).filter(function (i) { return !/sin stock/i.test(i.textContent) && !/chaqueta|campera|buzo|sweater|abrigo|polar/i.test((i.querySelector('.js-item-name, .item-name') || {}).textContent || ''); });
+          return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')).filter(function (i) { return !arriba[i.getAttribute('data-product-id')] && !/sin stock/i.test(i.textContent) && !/chaqueta|campera|buzo|sweater|abrigo|polar/i.test((i.querySelector('.js-item-name, .item-name') || {}).textContent || ''); });
         }).catch(function () { return []; });
-      })).then(function (lists) {
+      })); }).then(function (lists) {
         var out = [], seen = {};
         for (var r = 0; r < 2; r++) lists.forEach(function (l) {
           var i = l[r]; if (!i) return;
@@ -1110,7 +1116,11 @@
     }
     function go() {
       txt(FIESTAS + '?results_only=true').then(function (t) {
-        var items = parse(t).filter(enStock).slice(0, 12);
+        /* 16/12: estas cuatro primero, en este orden; el resto como viene */
+        var PRIMERO = ['conjunto plega', 'conjunto italia', 'chaqueta shapp', 'conjunto clima'];
+        function pos(i) { var n = ((i.querySelector('.js-item-name, .item-name') || {}).textContent || '').trim().toLowerCase(); var k = PRIMERO.indexOf(n); return k < 0 ? 99 : k; }
+        var items = parse(t).filter(enStock).map(function (i, x) { return [i, x]; })
+          .sort(function (a, b) { return (pos(a[0]) - pos(b[0])) || (a[1] - b[1]); }).map(function (p) { return p[0]; }).slice(0, 12);
         if (items.length < 4) return ultimos();
         pintar(items);
       }).catch(function () { return ultimos(); }).catch(function () {});
@@ -1121,20 +1131,20 @@
     } else go();
   }
 
-  /* 16/12: bloque "Lo nuevo de Valley" debajo de "Para estas fiestas" (categoría Valley). Aparece con 2 o más prendas con stock. */
-  var VALLEY = '/valley-abntm/';
+  /* 16/12: bloque "Remeras con brillos" debajo de "Para estas fiestas" (antes Valley). Aparece con 2 o más prendas con stock. */
+  var BRILLOS = '/remeras-con-brillos/';
   function valleyBlock() {
     var ref = document.querySelector('[data-store="home-products-new"]');
     if (!ref || document.querySelector('.pm-valley')) return;
-    fetch(VALLEY + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+    fetch(BRILLOS + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
       var items = Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product'))
         .filter(function (i) { return !/sin stock/i.test(i.textContent); }).slice(0, 12);
       if (items.length < 2 || document.querySelector('.pm-valley')) return;
       var sec = el('<section class="section-home pm-valley" style="padding:40px 0"><div class="container">' +
-        '<div class="pm-kick pm-np-k">Marca destacada</div>' +
-        '<h2 class="h1 section-title pm-np-t">Lo nuevo de <em>Valley</em></h2>' +
+        '<div class="pm-kick pm-np-k">Lo que más buscan</div>' +
+        '<h2 class="h1 section-title pm-np-t">Remeras con <em>brillos</em></h2>' +
         '<div class="row pm-mv-row"' + (items.length < 4 ? ' style="justify-content:center"' : '') + '></div>' +
-        '<p class="pm-vermas"><a class="pm-btn" href="' + VALLEY + '">Ver todo Valley →</a></p></div></section>');
+        '<p class="pm-vermas"><a class="pm-btn" href="' + BRILLOS + '">Ver todas las remeras con brillos →</a></p></div></section>');
       var row = sec.querySelector('.pm-mv-row');
       items.forEach(function (i) { row.appendChild(document.importNode(i, true)); });
       ref.parentNode.insertBefore(sec, ref.nextSibling);
