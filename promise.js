@@ -1121,6 +1121,27 @@
     } else go();
   }
 
+  /* 16/12: bloque "Lo nuevo de Valley" debajo de "Para estas fiestas" (categoría Valley). Aparece con 2 o más prendas con stock. */
+  var VALLEY = '/valley-abntm/';
+  function valleyBlock() {
+    var ref = document.querySelector('[data-store="home-products-new"]');
+    if (!ref || document.querySelector('.pm-valley')) return;
+    fetch(VALLEY + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      var items = Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product'))
+        .filter(function (i) { return !/sin stock/i.test(i.textContent); }).slice(0, 12);
+      if (items.length < 2 || document.querySelector('.pm-valley')) return;
+      var sec = el('<section class="section-home pm-valley" style="padding:40px 0"><div class="container">' +
+        '<div class="pm-kick pm-np-k">Marca destacada</div>' +
+        '<h2 class="h1 section-title pm-np-t">Lo nuevo de <em>Valley</em></h2>' +
+        '<div class="row pm-mv-row"' + (items.length < 4 ? ' style="justify-content:center"' : '') + '></div>' +
+        '<p class="pm-vermas"><a class="pm-btn" href="' + VALLEY + '">Ver todo Valley →</a></p></div></section>');
+      var row = sec.querySelector('.pm-mv-row');
+      items.forEach(function (i) { row.appendChild(document.importNode(i, true)); });
+      ref.parentNode.insertBefore(sec, ref.nextSibling);
+      if (window.lazySizes && lazySizes.loader) row.querySelectorAll('.lazyload').forEach(function (img) { lazySizes.loader.unveil(img); });
+    }).catch(function () {});
+  }
+
   /* ícono de la pestaña y título del inicio */
   function headMeta() {
     if (!document.querySelector('link[rel~="icon"]')) {
@@ -1262,6 +1283,7 @@
   }
   function later() {
     try { masVendido(); } catch (e) {}
+    try { valleyBlock(); } catch (e) {}
     try { featuredTitle(); } catch (e) {}
     try { verMas(); } catch (e) {}
     try { newsletterText(); } catch (e) {}
