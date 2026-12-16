@@ -1152,6 +1152,24 @@
     }).catch(function () {});
   }
 
+  /* 16/12: "Tu próximo outfit" (destacados del admin) sin repetir lo que ya está arriba (Fiestas y Remeras con brillos) */
+  function outfitSinRepetir() {
+    var s = document.querySelector('[data-store="home-products-featured"]');
+    if (!s || s.getAttribute('data-pm-dedupe')) return;
+    s.setAttribute('data-pm-dedupe', '1');
+    var arriba = {};
+    Promise.all([FIESTAS, BRILLOS].map(function (u) {
+      return fetch(u + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+        new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product').forEach(function (i) { arriba[i.getAttribute('data-product-id')] = 1; });
+      }).catch(function () {});
+    })).then(function () {
+      var its = Array.prototype.slice.call(s.querySelectorAll('.js-item-product'));
+      var quedan = its.filter(function (i) { return !arriba[i.getAttribute('data-product-id')]; });
+      if (quedan.length < 4) return;
+      its.forEach(function (i) { if (arriba[i.getAttribute('data-product-id')]) i.parentNode.removeChild(i); });
+    });
+  }
+
   /* ícono de la pestaña y título del inicio */
   function headMeta() {
     if (!document.querySelector('link[rel~="icon"]')) {
@@ -1295,6 +1313,7 @@
     try { masVendido(); } catch (e) {}
     try { valleyBlock(); } catch (e) {}
     try { featuredTitle(); } catch (e) {}
+    try { outfitSinRepetir(); } catch (e) {}
     try { verMas(); } catch (e) {}
     try { newsletterText(); } catch (e) {}
     try { pauseOffscreen(); } catch (e) {}
