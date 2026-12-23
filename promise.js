@@ -1016,11 +1016,11 @@
       /* 16/12: no repetir lo que ya está arriba (Para estas fiestas y Remeras con brillos) */
       var arriba = {};
       Promise.all([FIESTAS, BRILLOS].map(function (u) {
-        return fetch(u + '?results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+        return getTxt(u + '?results_only=true').then(function (t) {
           new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product').forEach(function (i) { arriba[i.getAttribute('data-product-id')] = 1; });
         }).catch(function () {});
       })).then(function () { return Promise.all(SEASON.map(function (u) {
-        return fetch(u + '?sort_by=best-selling&results_only=true', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+        return getTxt(u + '?sort_by=best-selling&results_only=true').then(function (t) {
           return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')).filter(function (i) { return !arriba[i.getAttribute('data-product-id')] && !/sin stock/i.test(i.textContent) && !/chaqueta|campera|buzo|sweater|abrigo|polar/i.test((i.querySelector('.js-item-name, .item-name') || {}).textContent || ''); });
         }).catch(function () { return []; });
       })); }).then(function (lists) {
@@ -1068,9 +1068,17 @@
   /* 16/12: el lugar de "Nuestras prendas / Recién colgado" muestra la selección "Para estas fiestas"
      (categoría Fiestas). Si la categoría tiene menos de 4 prendas con stock, vuelve a lo último que entró. */
   /* 16/12 rendimiento: cada listado se pide una sola vez aunque lo usen varias secciones */
+  /* 23/12 rendimiento: los listados se guardan 10 minutos en la sesión, así volver al inicio no los descarga de nuevo */
   var PMC = {};
   function getTxt(u) {
-    if (!PMC[u]) PMC[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); });
+    if (PMC[u]) return PMC[u];
+    var k = 'pm:' + u, ss = null;
+    try { ss = window.sessionStorage; var c = JSON.parse(ss.getItem(k) || 'null'); if (c && Date.now() - c.t < 600000) return (PMC[u] = Promise.resolve(c.v)); } catch (e) {}
+    PMC[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      try { if (ss) ss.setItem(k, JSON.stringify({ t: Date.now(), v: t })); } catch (e) {}
+      return t;
+    });
+    PMC[u].catch(function () { delete PMC[u]; });
     return PMC[u];
   }
 
