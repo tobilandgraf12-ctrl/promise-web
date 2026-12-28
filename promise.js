@@ -1129,7 +1129,7 @@
       if (vm) { vm.href = link; vm.textContent = btn + ' →'; }
       s.setAttribute('data-pm-link', link); s.setAttribute('data-pm-btn', btn);
     }
-    titulo('Para estas <em>fiestas</em>', 'Selección de fin de año', FIESTAS, 'Ver toda la selección');
+    titulo('Para recibir el <em>Año Nuevo</em>', 'Selección de fin de año', FIESTAS, 'Ver toda la selección');
     function txt(u) { return getTxt(u); }
     function parse(t) { return Array.prototype.slice.call(new DOMParser().parseFromString(t, 'text/html').querySelectorAll('.js-item-product')); }
     function enStock(i) { return !/sin stock/i.test(i.textContent); }
